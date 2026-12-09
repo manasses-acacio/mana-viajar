@@ -589,7 +589,7 @@
         background: #87949b;
       }
       .earnings-chart .chart-rendement-label {
-        font-size: 8px;
+        font-size: 10px;
         font-weight: 700;
       }
       .earnings-chart .chart-rendement-label.green {
@@ -1812,9 +1812,13 @@
                 maximumFractionDigits: 2,
               });
               const secondLabel = point.detail
-                ? `<text class="chart-axis-label" x="${centerX}" y="${plot.bottom + 34}" text-anchor="middle">${escapeHtml(point.detail)}</text>`
+                ? `<text class="chart-axis-label" x="${centerX}" y="${plot.bottom + (chartKind === "daily" ? 49 : 34)}" text-anchor="middle">${escapeHtml(point.detail)}</text>`
                 : "";
-              const rendementLabel = performanceLabel(point, centerX);
+              const rendementLabel = performanceLabel(
+                point,
+                centerX,
+                plot.bottom,
+              );
               const chartDate = point.date
                 ? ` data-chart-date="${escapeHtml(point.date)}"`
                 : "";
@@ -1833,7 +1837,9 @@
                   ? "; sem km registrado"
                   : `; R$ ${formatDailyRendement(performance.rendement)} por km`
                 : "";
-              return `<rect class="chart-bar${selectedClass}" x="${centerX - barWidth / 2}" y="${barY}" width="${barWidth}" height="${barHeight}" fill="${barColor}" data-chart-kind="${chartKind}" data-chart-index="${index}"${chartDate} role="button" tabindex="0" aria-pressed="${index === selectedIndex}" aria-label="${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}"><title>${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}</title></rect><text class="chart-axis-label" x="${centerX}" y="${plot.bottom + 17}" text-anchor="middle">${firstLabel}</text>${secondLabel}${rendementLabel}`;
+              const dateLabelY =
+                plot.bottom + (chartKind === "daily" ? 33 : 17);
+              return `<rect class="chart-bar${selectedClass}" x="${centerX - barWidth / 2}" y="${barY}" width="${barWidth}" height="${barHeight}" fill="${barColor}" data-chart-kind="${chartKind}" data-chart-index="${index}"${chartDate} role="button" tabindex="0" aria-pressed="${index === selectedIndex}" aria-label="${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}"><title>${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}</title></rect>${rendementLabel}<text class="chart-axis-label" x="${centerX}" y="${dateLabelY}" text-anchor="middle">${firstLabel}</text>${secondLabel}`;
             },
           )
           .join("");
@@ -1855,21 +1861,17 @@
         const chartContent = scrollable
           ? `<div class="earnings-chart-scroll">${svg}</div>`
           : svg;
-        const chartValue =
-          chartKind === "daily"
-            ? ""
-            : `<div class="chart-value"><span class="chart-value-label">${escapeHtml(selectedPoint?.description || "")}</span><strong>${exactValue}</strong></div>`;
-        container.innerHTML = `<div class="earnings-chart-frame">${chartValue}${chartContent}</div>`;
+        container.innerHTML = `<div class="earnings-chart-frame"><div class="chart-value"><span class="chart-value-label">${escapeHtml(selectedPoint?.description || "")}</span><strong>${exactValue}</strong></div>${chartContent}</div>`;
         if (scrollable) {
           const scrollArea = container.querySelector(".earnings-chart-scroll");
           scrollArea.scrollLeft = previousScrollLeft;
         }
       }
-      function performanceLabel(point, centerX) {
+      function performanceLabel(point, centerX, baseline) {
         if (!point.performance) return "";
         const { rendement, status } = point.performance;
         const value = rendement === null ? "—" : formatDailyRendement(rendement);
-        return `<text class="chart-rendement-label ${status}" x="${centerX}" y="201" text-anchor="middle">${value}</text>`;
+        return `<text class="chart-rendement-label ${status}" x="${centerX}" y="${baseline + 13}" text-anchor="middle">${value}</text>`;
       }
       function renderEarningsCharts() {
         const history = getHistory();
