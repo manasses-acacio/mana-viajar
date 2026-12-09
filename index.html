@@ -588,6 +588,22 @@
       .daily-performance-swatch.neutral {
         background: #87949b;
       }
+      .earnings-chart .chart-rendement-label {
+        font-size: 8px;
+        font-weight: 700;
+      }
+      .earnings-chart .chart-rendement-label.green {
+        fill: #72d399;
+      }
+      .earnings-chart .chart-rendement-label.orange {
+        fill: #ffc46a;
+      }
+      .earnings-chart .chart-rendement-label.red {
+        fill: #ff8b7f;
+      }
+      .earnings-chart .chart-rendement-label.neutral {
+        fill: #bac4c8;
+      }
       .delete {
         border: 0;
         color: #adbec1;
@@ -1674,6 +1690,11 @@
           minimumFractionDigits: 4,
           maximumFractionDigits: 4,
         });
+      const formatDailyRendement = (value) =>
+        value.toLocaleString("pt-BR", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
       const escapeHtml = (text) =>
         String(text).replace(
           /[&<>'"]/g,
@@ -1793,6 +1814,7 @@
               const secondLabel = point.detail
                 ? `<text class="chart-axis-label" x="${centerX}" y="${plot.bottom + 34}" text-anchor="middle">${escapeHtml(point.detail)}</text>`
                 : "";
+              const rendementLabel = performanceLabel(point, centerX);
               const chartDate = point.date
                 ? ` data-chart-date="${escapeHtml(point.date)}"`
                 : "";
@@ -1809,9 +1831,9 @@
               const performanceDescription = performance
                 ? performance.rendement === null
                   ? "; sem km registrado"
-                  : `; ${moneyPerKm(performance.rendement)} por km`
+                  : `; R$ ${formatDailyRendement(performance.rendement)} por km`
                 : "";
-              return `<rect class="chart-bar${selectedClass}" x="${centerX - barWidth / 2}" y="${barY}" width="${barWidth}" height="${barHeight}" fill="${barColor}" data-chart-kind="${chartKind}" data-chart-index="${index}"${chartDate} role="button" tabindex="0" aria-pressed="${index === selectedIndex}" aria-label="${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}"><title>${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}</title></rect><text class="chart-axis-label" x="${centerX}" y="${plot.bottom + 17}" text-anchor="middle">${firstLabel}</text>${secondLabel}`;
+              return `<rect class="chart-bar${selectedClass}" x="${centerX - barWidth / 2}" y="${barY}" width="${barWidth}" height="${barHeight}" fill="${barColor}" data-chart-kind="${chartKind}" data-chart-index="${index}"${chartDate} role="button" tabindex="0" aria-pressed="${index === selectedIndex}" aria-label="${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}"><title>${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}</title></rect><text class="chart-axis-label" x="${centerX}" y="${plot.bottom + 17}" text-anchor="middle">${firstLabel}</text>${secondLabel}${rendementLabel}`;
             },
           )
           .join("");
@@ -1828,15 +1850,26 @@
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         });
-        const svg = `<svg class="earnings-chart" viewBox="0 0 ${chartWidth} 200"${scrollable ? ` style="width:${chartWidth}px;max-width:none"` : ""} role="img" aria-label="${escapeHtml(label)}"><g>${gridLines.join("")}${selectedGuide}<line class="chart-baseline" x1="${plot.left}" y1="${plot.bottom}" x2="${plot.right}" y2="${plot.bottom}"></line></g>${bars}</svg>`;
+        const chartHeight = chartKind === "daily" ? 216 : 200;
+        const svg = `<svg class="earnings-chart" viewBox="0 0 ${chartWidth} ${chartHeight}"${scrollable ? ` style="width:${chartWidth}px;max-width:none"` : ""} role="img" aria-label="${escapeHtml(label)}"><g>${gridLines.join("")}${selectedGuide}<line class="chart-baseline" x1="${plot.left}" y1="${plot.bottom}" x2="${plot.right}" y2="${plot.bottom}"></line></g>${bars}</svg>`;
         const chartContent = scrollable
           ? `<div class="earnings-chart-scroll">${svg}</div>`
           : svg;
-        container.innerHTML = `<div class="earnings-chart-frame"><div class="chart-value"><span class="chart-value-label">${escapeHtml(selectedPoint?.description || "")}</span><strong>${exactValue}</strong></div>${chartContent}</div>`;
+        const chartValue =
+          chartKind === "daily"
+            ? ""
+            : `<div class="chart-value"><span class="chart-value-label">${escapeHtml(selectedPoint?.description || "")}</span><strong>${exactValue}</strong></div>`;
+        container.innerHTML = `<div class="earnings-chart-frame">${chartValue}${chartContent}</div>`;
         if (scrollable) {
           const scrollArea = container.querySelector(".earnings-chart-scroll");
           scrollArea.scrollLeft = previousScrollLeft;
         }
+      }
+      function performanceLabel(point, centerX) {
+        if (!point.performance) return "";
+        const { rendement, status } = point.performance;
+        const value = rendement === null ? "—" : formatDailyRendement(rendement);
+        return `<text class="chart-rendement-label ${status}" x="${centerX}" y="201" text-anchor="middle">${value}</text>`;
       }
       function renderEarningsCharts() {
         const history = getHistory();
@@ -1929,16 +1962,8 @@
           dailySelectedIndex,
           100,
         );
-        const selectedDailyPoint = dailyPoints[dailySelectedIndex];
-        const dailyPerformance = selectedDailyPoint.performance;
-        const performanceLabels = {
-          green: "Top 30%",
-          orange: "Intermediário",
-          red: "Pior 30%",
-          neutral: "Sem km",
-        };
         document.getElementById("daily-chart-performance").innerHTML =
-          `<p class="daily-performance-result">${escapeHtml(selectedDailyPoint.description)}: ${dailyPerformance.rendement === null ? "rendimento indisponível" : `${moneyPerKm(dailyPerformance.rendement)} / km`} · ${performanceLabels[dailyPerformance.status]}</p><div class="daily-performance-legend" aria-label="Legenda de rendimento por quilômetro"><span><i class="daily-performance-swatch green"></i>Top 30%</span><span><i class="daily-performance-swatch orange"></i>Intermediário</span><span><i class="daily-performance-swatch red"></i>Pior 30%</span><span><i class="daily-performance-swatch neutral"></i>Sem km</span></div>`;
+          `<p class="daily-performance-result">Rendimento por km (R$/km) em cada coluna · comparação com todos os dias registrados.</p><div class="daily-performance-legend" aria-label="Legenda de rendimento por quilômetro"><span><i class="daily-performance-swatch green"></i>Top 30%</span><span><i class="daily-performance-swatch orange"></i>Intermediário</span><span><i class="daily-performance-swatch red"></i>Pior 30%</span><span><i class="daily-performance-swatch neutral"></i>Sem km</span></div>`;
         renderIncomeChart(
           "monthly-income-chart",
           monthlyTotals.map((value, index) => ({
