@@ -550,6 +550,44 @@
         text-align: center;
         font-size: 12px;
       }
+      .daily-performance {
+        margin-top: 12px;
+      }
+      .daily-performance-result {
+        margin: 0 0 10px;
+        color: var(--ink);
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .daily-performance-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .daily-performance-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .daily-performance-swatch {
+        width: 9px;
+        height: 9px;
+        border-radius: 3px;
+      }
+      .daily-performance-swatch.green {
+        background: #43a66c;
+      }
+      .daily-performance-swatch.orange {
+        background: #e89a2d;
+      }
+      .daily-performance-swatch.red {
+        background: #dc5c50;
+      }
+      .daily-performance-swatch.neutral {
+        background: #87949b;
+      }
       .delete {
         border: 0;
         color: #adbec1;
@@ -1206,6 +1244,11 @@
             <div class="card-body">
               <p class="earnings-chart-note">Valores em reais</p>
               <div id="daily-income-chart"></div>
+              <div
+                class="daily-performance"
+                id="daily-chart-performance"
+                aria-live="polite"
+              ></div>
             </div>
           </article>
           <article class="card earnings-chart-card">
@@ -1650,6 +1693,48 @@
           0,
         );
       }
+      function getKmPerformance(history) {
+        const days = Object.entries(history)
+          .map(([date, day]) => {
+            const start = Number(day.trip?.start) || 0;
+            const end = Number(day.trip?.end) || 0;
+            const distance = Math.max(0, end - start);
+            return {
+              date,
+              distance,
+              rendement: distance ? getIncomeTotal(day) / distance : null,
+            };
+          })
+          .filter((day) => day.rendement !== null);
+        const rendiments = days
+          .map((day) => day.rendement)
+          .sort((a, b) => a - b);
+        const percentile = (proportion) => {
+          const index = (rendiments.length - 1) * proportion;
+          const lower = Math.floor(index);
+          const upper = Math.ceil(index);
+          return (
+            rendiments[lower] +
+            (rendiments[upper] - rendiments[lower]) * (index - lower)
+          );
+        };
+        const lowerThreshold = rendiments.length ? percentile(0.3) : 0;
+        const upperThreshold = rendiments.length ? percentile(0.7) : 0;
+        const byDate = Object.fromEntries(
+          days.map((day) => {
+            const status =
+              lowerThreshold === upperThreshold
+                ? "orange"
+                : day.rendement <= lowerThreshold
+                  ? "red"
+                  : day.rendement >= upperThreshold
+                    ? "green"
+                    : "orange";
+            return [day.date, { ...day, status }];
+          }),
+        );
+        return byDate;
+      }
       function renderIncomeChart(
         containerId,
         points,
@@ -1711,7 +1796,22 @@
               const chartDate = point.date
                 ? ` data-chart-date="${escapeHtml(point.date)}"`
                 : "";
-              return `<rect class="chart-bar${selectedClass}" x="${centerX - barWidth / 2}" y="${barY}" width="${barWidth}" height="${barHeight}" fill="${color}" data-chart-kind="${chartKind}" data-chart-index="${index}"${chartDate} role="button" tabindex="0" aria-pressed="${index === selectedIndex}" aria-label="${escapeHtml(description)}: ${exactPointValue}"><title>${escapeHtml(description)}: ${exactPointValue}</title></rect><text class="chart-axis-label" x="${centerX}" y="${plot.bottom + 17}" text-anchor="middle">${firstLabel}</text>${secondLabel}`;
+              const performance = point.performance;
+              const performanceColors = {
+                green: "#43a66c",
+                orange: "#e89a2d",
+                red: "#dc5c50",
+                neutral: "#87949b",
+              };
+              const barColor = performance
+                ? performanceColors[performance.status]
+                : color;
+              const performanceDescription = performance
+                ? performance.rendement === null
+                  ? "; sem km registrado"
+                  : `; ${moneyPerKm(performance.rendement)} por km`
+                : "";
+              return `<rect class="chart-bar${selectedClass}" x="${centerX - barWidth / 2}" y="${barY}" width="${barWidth}" height="${barHeight}" fill="${barColor}" data-chart-kind="${chartKind}" data-chart-index="${index}"${chartDate} role="button" tabindex="0" aria-pressed="${index === selectedIndex}" aria-label="${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}"><title>${escapeHtml(description)}: ${exactPointValue}${escapeHtml(performanceDescription)}</title></rect><text class="chart-axis-label" x="${centerX}" y="${plot.bottom + 17}" text-anchor="middle">${firstLabel}</text>${secondLabel}`;
             },
           )
           .join("");
@@ -1740,6 +1840,7 @@
       }
       function renderEarningsCharts() {
         const history = getHistory();
+        const kmPerformance = getKmPerformance(history);
         const [selectedYearText, monthText] = selectedDate.split("-");
         const selectedYear = Number(selectedYearText);
         const month = Number(monthText);
@@ -1790,6 +1891,10 @@
             date,
             description: `${String(dateObject.getDate()).padStart(2, "0")}/${String(dateObject.getMonth() + 1).padStart(2, "0")} · ${new Intl.DateTimeFormat("pt-BR", { weekday: "long" }).format(dateObject)}`,
             value: getIncomeTotal(history[date] || {}),
+            performance: kmPerformance[date] || {
+              rendement: null,
+              status: "neutral",
+            },
           };
         });
         const monthlyTotals = Array(12).fill(0);
@@ -1824,6 +1929,16 @@
           dailySelectedIndex,
           100,
         );
+        const selectedDailyPoint = dailyPoints[dailySelectedIndex];
+        const dailyPerformance = selectedDailyPoint.performance;
+        const performanceLabels = {
+          green: "Top 30%",
+          orange: "Intermediário",
+          red: "Pior 30%",
+          neutral: "Sem km",
+        };
+        document.getElementById("daily-chart-performance").innerHTML =
+          `<p class="daily-performance-result">${escapeHtml(selectedDailyPoint.description)}: ${dailyPerformance.rendement === null ? "rendimento indisponível" : `${moneyPerKm(dailyPerformance.rendement)} / km`} · ${performanceLabels[dailyPerformance.status]}</p><div class="daily-performance-legend" aria-label="Legenda de rendimento por quilômetro"><span><i class="daily-performance-swatch green"></i>Top 30%</span><span><i class="daily-performance-swatch orange"></i>Intermediário</span><span><i class="daily-performance-swatch red"></i>Pior 30%</span><span><i class="daily-performance-swatch neutral"></i>Sem km</span></div>`;
         renderIncomeChart(
           "monthly-income-chart",
           monthlyTotals.map((value, index) => ({
